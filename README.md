@@ -64,7 +64,7 @@ A Whisper model that another program has already put into the Hugging Face cache
 
 ## Links
 
-seehear opens what anyone can see without signing in. On 23 December 2026, TikTok, Instagram and YouTube all gave out public videos that way, though TikTok refused some old ones. Private videos and pages that ask for a login do not work: save the video and give the agent the file. If you know what you are doing, `SEEHEAR_COOKIES` can point to a cookie file for yt-dlp. Sites change often, so keep yt-dlp up to date, and only open what you are allowed to.
+seehear opens what anyone can see without signing in. On 23 December 2026, yt-dlp could find public videos on TikTok, Instagram and YouTube that way (checked without downloading them), though TikTok refused some old ones. Private videos and pages that ask for a login do not work: save the video and give the agent the file. If you know what you are doing, `SEEHEAR_COOKIES` can point to a cookie file for yt-dlp. Sites change often, so keep yt-dlp up to date, and only open what you are allowed to.
 
 Downloaded videos and results stay in `~/.seehear` and are deleted after a week without use, or right away with `seehear clean`.
 
@@ -106,7 +106,7 @@ Real people in a noisy street are harder than a computer voice. If something is 
 
 ## How it works
 
-FFmpeg decodes the video once in small. Every picture is compared with the ones before it to find cuts and flashes, and a coarse colour map of a few pictures per second decides which moments are worth a sharp picture. The sound is measured 100 times per second: loudness by the broadcast standard (EBU R 128), rises in 40 bands for hits and beat, and the strongest tones for the key. Whisper runs on [Burn](https://github.com/tracel-ai/burn), so there is no Python and no CUDA to install. Looking, measuring and writing down run side by side, and an agent that asks early gets what is there so far.
+FFmpeg decodes the video once in small. Every picture is compared with the ones before it to find cuts and flashes, and a coarse colour map of a few pictures per second decides which moments are worth a sharp picture. The sound is measured 100 times per second: loudness by the broadcast standard (EBU R 128), rises in 40 bands for hits and beat, and the strongest tones for the key. Whisper runs on [Burn](https://github.com/tracel-ai/burn), so there is no Python and no CUDA to install. Before a graphics card is trusted with speech, it has to get a small made-up network right; if it does not, the processor takes over. Looking, measuring and writing down run side by side, and an agent that asks early gets what is there so far.
 
 ## Build
 
