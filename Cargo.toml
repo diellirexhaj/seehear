@@ -1,0 +1,43 @@
+[package]
+name = "seehear"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Eyes and ears for AI agents: watch a video or a link, get the right pictures, the words, the music and the sounds"
+license = "MIT"
+repository = "https://github.com/diellirexhaj/seehear"
+readme = "README.md"
+keywords = ["mcp", "video", "ai-agents", "whisper", "tiktok"]
+categories = ["command-line-utilities", "multimedia::video", "multimedia::audio"]
+exclude = [".github", "docs"]
+
+[dependencies]
+anyhow = "1.0.105"
+base64 = "0.23.1"
+burn = { version = "0.22.1", default-features = false, features = ["std", "wgpu", "flex", "simd", "rayon", "cubecl"] }
+clap = { version = "4.6.10", features = ["derive"] }
+ebur128 = "0.1.11"
+jpeg-encoder = "0.7.1"
+rustfft = "6.4.1"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.10"
+ureq = "3"
+
+[profile.dev]
+debug = 0
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 1
+
+[profile.release]
+strip = true
+
+# These only prepare the programs for the graphics card. More optimization
+# makes the build much slower and larger, not the program faster.
+[profile.release.package]
+burn-cubecl.opt-level = 1
+cubek-attention.opt-level = 1
+cubek-convolution.opt-level = 1
+cubek-interpolate.opt-level = 1
