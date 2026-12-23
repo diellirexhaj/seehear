@@ -98,7 +98,7 @@ Real people in a noisy street are harder than a computer voice. If something is 
 |---|---|
 | `SEEHEAR_HOME` | Folder for models and results instead of `~/.seehear` |
 | `SEEHEAR_MODEL` | Name of a speech model, or a folder with one |
-| `SEEHEAR_DEVICE` | `cpu` leaves the graphics card alone |
+| `SEEHEAR_DEVICE` | `cpu` leaves the graphics card alone, `full` makes it count in full precision |
 | `SEEHEAR_FFMPEG`, `SEEHEAR_YTDLP` | Paths of the programs, if they are not found |
 | `SEEHEAR_COOKIES` | Cookie file for yt-dlp |
 
