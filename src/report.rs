@@ -131,7 +131,8 @@ pub fn overview(f: &Findings) -> String {
     }
     if i.audio.is_some() {
         let words: usize = f.speech.lines.iter().map(|l| l.text.split_whitespace().count()).sum();
-        let language = f.speech.language.as_deref().unwrap_or("unknown");
+        // Known once everything is written down.
+        let language = f.speech.language.as_ref().map(|l| format!(", language {l}")).unwrap_or_default();
         if words > 0 {
             let speaking: f64 = f.speech.lines.iter().map(|l| l.to - l.from).sum();
             let pace = if speaking > 5.0 {
@@ -139,7 +140,7 @@ pub fn overview(f: &Findings) -> String {
             } else {
                 String::new()
             };
-            let _ = writeln!(out, "Words: {}, language {language}{pace}", plural(words, "word"));
+            let _ = writeln!(out, "Words: {}{language}{pace}", plural(words, "word"));
         } else if f.speech.done && f.problems.is_empty() {
             let _ = writeln!(out, "Words: none heard");
         }
@@ -208,7 +209,9 @@ pub fn timeline(f: &Findings, from: f64, to: f64) -> String {
             let mut at = from;
             while at < to {
                 let n = scan.cuts.iter().filter(|&&c| c >= at && c < at + 60.0).count();
-                rows.push((at, 0, format!("{} in the next minute", plural(n, "cut"))));
+                if n > 0 || to - at > 1.0 {
+                    rows.push((at, 0, format!("{} in the next minute", plural(n, "cut"))));
+                }
                 at += 60.0;
             }
         }
@@ -357,9 +360,10 @@ mod tests {
     #[test]
     fn many_shots_are_counted() {
         let mut f = findings();
-        f.info.seconds = 200.0;
+        f.info.seconds = 180.1;
         f.scan.as_mut().unwrap().cuts = (1..150).map(f64::from).collect();
-        let text = timeline(&f, 0.0, 200.0);
+        let text = timeline(&f, 0.0, 180.1);
+        assert!(!text.contains("3:00.0"), "{text}");
         assert!(text.contains("0:00.0 59 cuts in the next minute"), "{text}");
     }
 }

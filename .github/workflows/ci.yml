@@ -25,8 +25,10 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --check
-      - run: cargo clippy --all-targets --locked -- -D warnings
-      - run: cargo test --locked
+      - run: cargo clippy --release --all-targets --locked -- -D warnings
+      # Optimized like the finished program, so that all of it is built only once.
+      - run: cargo build --release --locked
+      - run: cargo test --release --locked -- --nocapture
       # The test video is made by FFmpeg, so every cut and beat in it is known.
       - name: Get FFmpeg
         shell: bash
@@ -36,21 +38,8 @@ jobs:
             macOS) brew install -q ffmpeg ;;
             Windows) choco install ffmpeg -y --no-progress ;;
           esac
-      - run: cargo test --locked --test whole -- --ignored
-        shell: bash
-
-  # Gets the smallest speech model and lets the computer's own voice speak.
-  words:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release --locked
+      - run: cargo test --release --locked --test whole -- --ignored
+      # Gets the smallest speech model and lets the computer's own voice speak.
       - name: Speak (Windows)
         if: runner.os == 'Windows'
         shell: powershell
@@ -60,13 +49,13 @@ jobs:
           $voice.SetOutputToWaveFile("$PWD\words.wav")
           $voice.Speak('The old bridge near the river was closed in October. The school bus was late.')
           $voice.Dispose()
-          choco install ffmpeg -y --no-progress
       - name: Speak (macOS)
         if: runner.os == 'macOS'
-        run: |
-          brew install -q ffmpeg
-          say -o words.wav --data-format=LEI16@22050 'The old bridge near the river was closed in October. The school bus was late.'
-      - name: Listen
+        run: >
+          say -o words.wav --data-format=LEI16@22050
+          'The old bridge near the river was closed in October. The school bus was late.'
+      - name: Write the words down
+        if: runner.os != 'Linux'
         shell: bash
         run: |
           ./target/release/seehear setup --yes --model base
