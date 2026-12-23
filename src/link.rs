@@ -116,15 +116,9 @@ fn explain(error: &str) -> String {
     let last = last.trim().trim_start_matches("ERROR: ");
     let lower = last.to_ascii_lowercase();
     let has = |words: &[&str]| words.iter().any(|w| lower.contains(w));
-    let advice = if has(&[
-        "login",
-        "log in",
-        "sign in",
-        "cookies",
-        "private",
-        "not comfortable",
-        "rate-limit",
-    ]) {
+    let advice = if has(&["ip address is blocked"]) {
+        "The site does not give out this video here: it may be deleted, private, or blocked in your country. If you can still see it in the app, save it and give me the file"
+    } else if has(&["login", "log in", "sign in", "cookies", "private", "not comfortable", "rate-limit"]) {
         "The site only shows this to people who are signed in. Save the video on your phone or computer and give me the file instead"
     } else if has(&["unsupported url", "no video", "there is no video"]) {
         "There is no video behind this link. Picture posts are not supported"
@@ -170,6 +164,8 @@ mod tests {
         let private = "WARNING: x\nERROR: [Instagram] abc: Requested content is not available, rate-limit reached or login required";
         assert!(explain(private).starts_with("The site only shows this to people who are signed in"));
         assert!(explain("ERROR: Unsupported URL: https://example.com").starts_with("There is no video"));
+        let refused = "ERROR: [TikTok] 1: Your IP address is blocked from accessing this post";
+        assert!(explain(refused).starts_with("The site does not give out this video here"));
         assert!(explain("").starts_with("The link could not be opened"));
     }
 }
