@@ -59,11 +59,15 @@ struct Norm(Tensor<1>, Tensor<1>);
 
 impl Norm {
     fn load(w: &Weights, name: &str) -> Result<Norm> {
-        Ok(Norm(w.get(&format!("{name}.weight"))?, w.get(&format!("{name}.bias"))?))
+        let part = |part: &str| w.get::<1>(&format!("{name}.{part}")).map(|t| t.cast(DType::F32));
+        Ok(Norm(part("weight")?, part("bias")?))
     }
 
+    /// Always in full precision, as in the original: squares get too large for
+    /// half precision.
     fn run(&self, x: Tensor<3>) -> Tensor<3> {
-        layer_norm(x, self.0.clone(), Some(self.1.clone()), 1e-5)
+        let dtype = x.dtype();
+        layer_norm(x.cast(DType::F32), self.0.clone(), Some(self.1.clone()), 1e-5).cast(dtype)
     }
 }
 
@@ -183,7 +187,7 @@ struct Attempt {
 impl Whisper {
     /// Loads a model folder as Hugging Face has it: config.json,
     /// generation_config.json, tokenizer.json and model.safetensors.
-    pub fn load(dir: &Path, device: Device) -> Result<Whisper> {
+    pub fn load(dir: &Path, (device, dtype): (Device, DType)) -> Result<Whisper> {
         let read = |name: &str| -> Result<serde_json::Value> {
             let text =
                 std::fs::read_to_string(dir.join(name)).with_context(|| format!("{name} is missing"))?;
@@ -213,7 +217,7 @@ impl Whisper {
                 .filter_map(|v| Some(v.as_u64()? as u32))
                 .collect()
         };
-        let w = Weights::open(&dir.join("model.safetensors"), &device)?;
+        let w = Weights::open(&dir.join("model.safetensors"), &device, dtype)?;
         let layers = |side: &str, n: usize, heads: usize, cross: bool| {
             let one = |i| Layer::load(&w, &format!("model.{side}.layers.{i}"), heads, cross);
             (0..n).map(one).collect::<Result<Vec<_>>>()
@@ -233,7 +237,7 @@ impl Whisper {
             word_places: w.get("model.decoder.embed_positions.weight")?,
             decoder: layers("decoder", config.decoder_layers, config.decoder_attention_heads, true)?,
             decoder_norm: Norm::load(&w, "model.decoder.layer_norm")?,
-            dtype: w.dtype,
+            dtype,
             filters: mel_filters(config.num_mel_bins),
             vocabulary,
             special,
@@ -569,14 +573,18 @@ fn log_softmax(scores: &mut [f32]) {
 struct Dice(u64);
 
 impl Dice {
-    fn pick(&mut self, scores: &[f32], heat: f32) -> u32 {
+    /// The next number from 0 to 1.
+    fn roll(&mut self) -> f64 {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
+        (self.0 >> 11) as f64 / (1u64 << 53) as f64
+    }
+
+    fn pick(&mut self, scores: &[f32], heat: f32) -> u32 {
         let top = scores.iter().copied().fold(f32::NEG_INFINITY, f32::max);
         let weight = |s: f32| f64::from(((s - top) / heat).exp());
-        let mut left =
-            (self.0 >> 11) as f64 / (1u64 << 53) as f64 * scores.iter().map(|&s| weight(s)).sum::<f64>();
+        let mut left = self.roll() * scores.iter().map(|&s| weight(s)).sum::<f64>();
         for (i, &s) in scores.iter().enumerate() {
             left -= weight(s);
             if left <= 0.0 && s > f32::NEG_INFINITY {
@@ -588,6 +596,100 @@ impl Dice {
 }
 
 type Vocabulary = HashMap<u32, Vec<u8>>;
+
+/// Makes up a small network that is built like the real one.
+struct MadeUp<'a> {
+    dice: Dice,
+    device: &'a Device,
+    dtype: DType,
+}
+
+impl MadeUp<'_> {
+    const WIDTH: usize = 128;
+
+    /// Sized so that values stay about as large from step to step.
+    fn numbers(&mut self, count: usize, inputs: usize) -> Vec<f32> {
+        let size = (12.0 / inputs as f64).sqrt();
+        (0..count).map(|_| ((self.dice.roll() - 0.5) * size) as f32).collect()
+    }
+
+    fn tensor<const D: usize>(&mut self, shape: [usize; D], inputs: usize) -> Tensor<D> {
+        let data = TensorData::new(self.numbers(shape.iter().product(), inputs), shape);
+        Tensor::from_data(data, (self.device, self.dtype))
+    }
+
+    fn linear(&mut self, from: usize, to: usize) -> Linear {
+        Linear { weight: self.tensor([from, to], from), bias: Some(self.tensor([to], to)) }
+    }
+
+    fn norm(&mut self) -> Norm {
+        let (scale, shift) = (self.tensor([Self::WIDTH], 12), self.tensor([Self::WIDTH], 100));
+        Norm(scale.cast(DType::F32) + 1.0, shift.cast(DType::F32))
+    }
+
+    fn attention(&mut self) -> Attention {
+        let mut one = || self.linear(Self::WIDTH, Self::WIDTH);
+        Attention { q: one(), k: one(), v: one(), out: one(), heads: 4 }
+    }
+
+    fn layer(&mut self, cross: bool) -> Layer {
+        Layer {
+            own: self.attention(),
+            own_norm: self.norm(),
+            cross: cross.then(|| (self.attention(), self.norm())),
+            up: self.linear(Self::WIDTH, 4 * Self::WIDTH),
+            down: self.linear(4 * Self::WIDTH, Self::WIDTH),
+            norm: self.norm(),
+        }
+    }
+
+    fn whisper(&mut self) -> Whisper {
+        const WIDTH: usize = MadeUp::WIDTH;
+        let config = Config {
+            encoder_layers: 2,
+            encoder_attention_heads: 4,
+            decoder_layers: 2,
+            decoder_attention_heads: 4,
+            num_mel_bins: 80,
+            max_target_positions: 16,
+        };
+        Whisper {
+            conv: [
+                (self.tensor([WIDTH, 80, 3], 240), self.tensor([WIDTH], WIDTH)),
+                (self.tensor([WIDTH, WIDTH, 3], 3 * WIDTH), self.tensor([WIDTH], WIDTH)),
+            ],
+            places: self.tensor([500, WIDTH], 12),
+            encoder: vec![self.layer(false), self.layer(false)],
+            encoder_norm: self.norm(),
+            words: self.tensor([1000, WIDTH], 12),
+            word_places: self.tensor([16, WIDTH], 12),
+            decoder: vec![self.layer(true), self.layer(true)],
+            decoder_norm: self.norm(),
+            filters: Vec::new(),
+            vocabulary: Vocabulary::new(),
+            special: Special { start: 0, end: 0, transcribe: 0, no_times: 0, languages: Vec::new() },
+            never: Vec::new(),
+            not_first: Vec::new(),
+            device: self.device.clone(),
+            dtype: self.dtype,
+            config,
+        }
+    }
+}
+
+/// What a small made-up network answers. A device that gets this right can be
+/// trusted with the real one.
+pub fn trial(device: &Device, dtype: DType) -> Result<Vec<f32>> {
+    let mut made_up = MadeUp { dice: Dice(7), device, dtype };
+    let whisper = made_up.whisper();
+    let rows = (0..80).map(|_| made_up.numbers(1000, 12)).collect();
+    let mut memory = whisper.hear(&Mel { rows, quiet: 0.0 }, 0, 1000)?;
+    let mut answer = whisper.write(&mut memory, &[1, 20, 300])?;
+    for token in [4, 500] {
+        answer.extend(whisper.write(&mut memory, &[token])?);
+    }
+    Ok(answer.concat())
+}
 
 /// The bytes behind every token, and the numbers of the special ones. GPT-2
 /// writes bytes that are no letters as other characters; this turns them back.

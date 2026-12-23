@@ -354,7 +354,8 @@ fn find_beat(onset: &[f32]) -> Option<Beat> {
     let run = |part: &[bool]| part.len() == 8 && part.iter().filter(|f| **f).count() >= 7;
     let first = (0..full.len()).find(|&i| full[i] && run(&full[i..(i + 8).min(full.len())]))?;
     let last = (0..full.len()).rev().find(|&i| full[i] && run(&full[(i + 1).saturating_sub(8)..=i]))?;
-    if last < first + 7 {
+    // Four seconds of someone talking can sound even by chance.
+    if last < first + 7 || beats[last] - beats[first] < 500 {
         return None;
     }
     let beats = &beats[first..=last];
