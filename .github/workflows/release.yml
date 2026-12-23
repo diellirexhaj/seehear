@@ -1,0 +1,58 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+          - os: macos-latest
+            target: aarch64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      NAME: seehear
+      TARGET: ${{ matrix.target }}
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked --target "$TARGET"
+      - name: Package
+        run: |
+          dir="$NAME-$TAG-$TARGET"
+          mkdir "$dir"
+          cp README.md LICENSE "$dir/"
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp "target/$TARGET/release/$NAME.exe" "$dir/"
+            7z a "$dir.zip" "$dir"
+            echo "ASSET=$dir.zip" >> "$GITHUB_ENV"
+          else
+            cp "target/$TARGET/release/$NAME" "$dir/"
+            tar czf "$dir.tar.gz" "$dir"
+            echo "ASSET=$dir.tar.gz" >> "$GITHUB_ENV"
+          fi
+      - name: Upload
+        run: |
+          # The three jobs race to create the release; only the first one succeeds.
+          gh release create "$TAG" --title "$TAG" --generate-notes --verify-tag || true
+          gh release upload "$TAG" "$ASSET" --clobber

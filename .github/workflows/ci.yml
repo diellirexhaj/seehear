@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+      # The test video is made by FFmpeg, so every cut and beat in it is known.
+      - name: Get FFmpeg
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Linux) sudo apt-get update -q && sudo apt-get install -y -q ffmpeg ;;
+            macOS) brew install -q ffmpeg ;;
+            Windows) choco install ffmpeg -y --no-progress ;;
+          esac
+      - run: cargo test --locked --test whole -- --ignored
+        shell: bash
+
+  # Gets the smallest speech model and lets the computer's own voice speak.
+  words:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked
+      - name: Speak (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Speech
+          $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          $voice.SetOutputToWaveFile("$PWD\words.wav")
+          $voice.Speak('The old bridge near the river was closed in October. The school bus was late.')
+          $voice.Dispose()
+          choco install ffmpeg -y --no-progress
+      - name: Speak (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install -q ffmpeg
+          say -o words.wav --data-format=LEI16@22050 'The old bridge near the river was closed in October. The school bus was late.'
+      - name: Listen
+        shell: bash
+        run: |
+          ./target/release/seehear setup --yes --model base
+          ./target/release/seehear doctor
+          ./target/release/seehear listen words.wav --out out | tee heard.txt
+          grep -i "bridge near the river" heard.txt
+          grep -i "school bus was late" heard.txt
