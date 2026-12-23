@@ -64,7 +64,7 @@ A Whisper model that another program has already put into the Hugging Face cache
 
 ## Links
 
-seehear opens what anyone can see without signing in. Private videos and pages that ask for a login do not work: save the video and give the agent the file. If you know what you are doing, `SEEHEAR_COOKIES` can point to a cookie file for yt-dlp. Sites change often, so keep yt-dlp up to date, and only open what you are allowed to.
+seehear opens what anyone can see without signing in. On 23 December 2026, TikTok, Instagram and YouTube all gave out public videos that way, though TikTok refused some old ones. Private videos and pages that ask for a login do not work: save the video and give the agent the file. If you know what you are doing, `SEEHEAR_COOKIES` can point to a cookie file for yt-dlp. Sites change often, so keep yt-dlp up to date, and only open what you are allowed to.
 
 Downloaded videos and results stay in `~/.seehear` and are deleted after a week without use, or right away with `seehear clean`.
 

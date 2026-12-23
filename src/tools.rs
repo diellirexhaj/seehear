@@ -21,6 +21,13 @@ pub struct Program {
     before: Vec<String>,
 }
 
+impl std::fmt::Display for Program {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.path.display())?;
+        self.before.iter().try_for_each(|part| write!(f, " {part}"))
+    }
+}
+
 impl Program {
     pub fn command(&self) -> Command {
         let mut command = Command::new(&self.path);
@@ -66,9 +73,24 @@ fn find(name: &str) -> Option<PathBuf> {
     folders().into_iter().map(|dir| dir.join(&file)).find(|path| path.is_file())
 }
 
+/// Many who use Python have FFmpeg without knowing: the package
+/// `imageio-ffmpeg` brings it along.
+fn from_python() -> Option<PathBuf> {
+    let base = if cfg!(windows) {
+        PathBuf::from(std::env::var_os("APPDATA")?).join("Python")
+    } else {
+        std::env::home_dir()?.join(".local").join("lib")
+    };
+    let versions = std::fs::read_dir(base).ok()?.flatten();
+    let folders = versions.map(|v| v.path().join("site-packages").join("imageio_ffmpeg").join("binaries"));
+    folders.filter_map(|dir| std::fs::read_dir(dir).ok()).flatten().flatten().map(|file| file.path()).find(
+        |path| path.is_file() && path.file_name().is_some_and(|n| n.to_string_lossy().starts_with("ffmpeg-")),
+    )
+}
+
 pub fn ffmpeg() -> Result<Program> {
     from_variable("SEEHEAR_FFMPEG")
-        .or_else(|| find("ffmpeg").map(|path| Program { path, before: Vec::new() }))
+        .or_else(|| find("ffmpeg").or_else(from_python).map(|path| Program { path, before: Vec::new() }))
         .context("FFmpeg is missing. It opens the videos. Run `seehear setup` to get it")
 }
 

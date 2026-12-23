@@ -186,8 +186,8 @@ fn doctor() -> Result<()> {
         Ok(at) => println!("ok       {name}: {at}"),
         Err(e) => println!("missing  {name} ({what}): {e:#}"),
     };
-    line("FFmpeg", "opens videos", tools::ffmpeg().map(|p| p.path.display().to_string()));
-    line("yt-dlp", "opens links", tools::ytdlp().map(|p| p.path.display().to_string()));
+    line("FFmpeg", "opens videos", tools::ffmpeg().map(|p| p.to_string()));
+    line("yt-dlp", "opens links", tools::ytdlp().map(|p| p.to_string()));
     line("Speech model", "writes down words", tools::speech_model().map(|p| p.display().to_string()));
     let place = if seehear::weights::on_card() { "the graphics card" } else { "the processor" };
     println!("Words are written down on {place}");
