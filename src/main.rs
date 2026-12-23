@@ -189,8 +189,7 @@ fn doctor() -> Result<()> {
     line("FFmpeg", "opens videos", tools::ffmpeg().map(|p| p.to_string()));
     line("yt-dlp", "opens links", tools::ytdlp().map(|p| p.to_string()));
     line("Speech model", "writes down words", tools::speech_model().map(|p| p.display().to_string()));
-    let place = if seehear::weights::on_card() { "the graphics card" } else { "the processor" };
-    println!("Words are written down on {place}");
+    println!("Words are written down on {}", seehear::weights::place());
     Ok(())
 }
 
