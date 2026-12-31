@@ -116,4 +116,4 @@ cargo test --test whole -- --ignored   # needs FFmpeg
 cargo build --release
 ```
 
-MIT license. Made by [Dielli Rexhaj](https://diellirexhaj.pages.dev/).
+MIT license. Made by [Dielli Rexhaj](https://diellirexhaj.com/).
