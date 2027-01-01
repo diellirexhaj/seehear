@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.1
 
 - The speech model now gives its memory back when it is not in use. Before, every open program kept several gigabytes until it was closed.
 - It leaves after two minutes without a video, no longer five. `SEEHEAR_IDLE` sets the time in seconds.
