@@ -248,6 +248,11 @@ impl Whisper {
         })
     }
 
+    /// Where the model is.
+    pub fn device(&self) -> &Device {
+        &self.device
+    }
+
     /// The first run is slow on a graphics card, because it prepares every
     /// step. This does that before there is anything to hear.
     pub fn warm_up(&self) -> Result<()> {

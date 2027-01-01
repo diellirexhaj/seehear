@@ -79,7 +79,7 @@ Tested so far on videos and voices made for the test, so that every cut, beat an
 | Claude Code asked four questions about that video: what is said, which cuts miss the beat, when a white box is there, what happens at 10 s | all four right |
 | Two minutes of talk by computer voices, 312 words (`large-v3-turbo`) | 312 right |
 | Time for a 24 second video, on an RTX 4060 in a busy computer | about 5 s |
-| Loading the largest speech model before the first video | about 30 s, it then stays loaded for five minutes |
+| Loading the largest speech model before the first video | about 30 s, it then stays loaded for two minutes (`SEEHEAR_IDLE` sets this, in seconds) |
 
 Real people in a noisy street are harder than a computer voice. If something is wrong with your video, an [issue](https://github.com/diellirexhaj/seehear/issues) with the time and what you expected helps a lot.
 

@@ -18,7 +18,7 @@ use std::time::{Duration, Instant, SystemTime};
 const FORMAT: u32 = 1;
 const KEEP: Duration = Duration::from_secs(7 * 24 * 3600);
 /// The speech model takes a lot of memory, so it leaves after this time.
-const IDLE: Duration = Duration::from_secs(300);
+const IDLE: Duration = Duration::from_secs(120);
 
 /// Everything found out so far.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -223,7 +223,7 @@ impl Video {
             return result;
         }
         // The memory of the graphics card may be full, or its driver broken.
-        *LOADED.lock().unwrap_or_else(PoisonError::into_inner) = None;
+        unload(&mut LOADED.lock().unwrap_or_else(PoisonError::into_inner));
         self.shared.change(|f| {
             f.speech.lines.clear();
             f.speech.until = 0.0;
@@ -257,7 +257,29 @@ fn caught<T>(work: impl FnOnce() -> Result<T>) -> Result<T> {
 }
 
 /// The loaded model, shared by all videos of this program.
-static LOADED: Mutex<Option<(PathBuf, Arc<Whisper>, Instant)>> = Mutex::new(None);
+static LOADED: Mutex<Loaded> = Mutex::new(None);
+type Loaded = Option<(PathBuf, Arc<Whisper>, Instant)>;
+
+/// Forgets the model and gives its memory back. Dropping alone is not enough:
+/// the graphics library keeps what it once had for later, gigabytes of it.
+fn unload(loaded: &mut Loaded) {
+    if let Some((_, model, _)) = loaded.take() {
+        let device = model.device().clone();
+        // With a broken driver this may fail too, and there is nothing left to do.
+        let _ = caught(move || {
+            drop(model);
+            device.memory_cleanup();
+            Ok(())
+        });
+    }
+}
+
+/// How long the model may wait for the next video. `SEEHEAR_IDLE` sets it, in
+/// seconds.
+fn idle() -> Duration {
+    let wish = std::env::var("SEEHEAR_IDLE").ok().and_then(|s| s.trim().parse().ok());
+    wish.map_or(IDLE, Duration::from_secs)
+}
 
 fn whisper() -> Result<Arc<Whisper>> {
     let dir = tools::speech_model()?;
@@ -268,22 +290,25 @@ fn whisper() -> Result<Arc<Whisper>> {
         *used = Instant::now();
         return Ok(model.clone());
     }
-    let device = crate::weights::device();
-    let model = Arc::new(Whisper::load(&dir, device)?);
+    let (device, dtype) = crate::weights::device();
+    let model = Arc::new(Whisper::load(&dir, (device.clone(), dtype))?);
     model.warm_up()?;
+    // Loading and warming up need far more than the model itself.
+    device.memory_cleanup();
     let first = loaded.is_none();
     *loaded = Some((dir, model.clone(), Instant::now()));
     drop(loaded);
     if first {
         std::thread::spawn(|| {
+            let idle = idle();
             loop {
-                std::thread::sleep(Duration::from_secs(20));
+                std::thread::sleep((idle / 4).clamp(Duration::from_secs(1), Duration::from_secs(20)));
                 let mut loaded = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
                 let Some((_, model, used)) = &mut *loaded else { return };
                 if Arc::strong_count(model) > 1 {
                     *used = Instant::now();
-                } else if used.elapsed() > IDLE {
-                    *loaded = None;
+                } else if used.elapsed() > idle {
+                    unload(&mut loaded);
                     return;
                 }
             }
